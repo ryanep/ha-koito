@@ -1,2 +1,4 @@
-pytest-homeassistant==2026.11.0
+pytest-homeassistant>=2026.11.0
 aiokoito==0.1.1
+coverage==7.18.0
+mypy==2.4.1

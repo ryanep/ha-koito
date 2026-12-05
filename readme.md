@@ -160,8 +160,12 @@ The integration uses the [aiokoito](https://github.com/ryanep/aiokoito) Python c
 python3.14 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-test.txt
-pytest
+python -m mypy
+python -m coverage run -m pytest
+python -m coverage report
 ```
+
+CI checks strict typing and requires 100% statement and branch coverage against Home Assistant 2026.11.0 and the latest stable release supported by `pytest-homeassistant`. To run the minimum-version checks locally, install `pytest-homeassistant==2026.11.0` alongside the other test dependencies.
 
 Originally developed in [home-assistant/core#185864](https://github.com/home-assistant/core/pull/185864), with documentation from [home-assistant.io#49085](https://github.com/home-assistant/home-assistant.io/pull/49085) and brand images from [brands#11293](https://github.com/home-assistant/brands/pull/11293).
 

@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "0 8 * * 1"
 
 permissions:
   contents: read
@@ -24,11 +26,25 @@ jobs:
           category: integration
           comment: false
   tests:
+    name: Tests (${{ matrix.homeassistant }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        homeassistant: ["2026.11.0", "latest"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - run: pip install -r requirements-test.txt
-      - run: pytest
+      - name: Install minimum-version test dependencies
+        if: matrix.homeassistant != 'latest'
+        run: pip install -r requirements-test.txt "pytest-homeassistant==${{ matrix.homeassistant }}"
+      - name: Install latest stable test dependencies
+        if: matrix.homeassistant == 'latest'
+        run: pip install -r requirements-test.txt
+      - run: pip check
+      - run: python -c "from importlib.metadata import version; print('Home Assistant:', version('homeassistant'))"
+      - run: python -m mypy
+      - run: python -m coverage run -m pytest
+      - run: python -m coverage report
