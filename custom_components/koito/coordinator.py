@@ -13,12 +13,17 @@ from aiokoito import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import update_coordinator
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import UPDATE_INTERVAL
 from .models import KoitoData, project_data
 
 _LOGGER = logging.getLogger(__name__)
+# Home Assistant 2026.11 predates INFO-level unreachable logging.
+_UNREACHABLE_ERROR: type[UpdateFailed] = getattr(
+    update_coordinator, "UpdateFailedUnreachable", UpdateFailed
+)
 type KoitoConfigEntry = ConfigEntry[KoitoCoordinator]
 
 
@@ -50,7 +55,8 @@ class KoitoCoordinator(DataUpdateCoordinator[KoitoData]):
         except KoitoAuthenticationError as err:
             raise ConfigEntryAuthFailed("Koito rejected the API key") from err
         except KoitoConnectionError as err:
-            raise UpdateFailed(
+            error_type = _UNREACHABLE_ERROR if err.status is None else UpdateFailed
+            raise error_type(
                 f"Unable to refresh Koito data: {err}", retry_after=err.retry_after
             ) from err
         except KoitoResponseError as err:

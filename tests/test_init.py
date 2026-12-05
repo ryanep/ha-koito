@@ -1,6 +1,7 @@
 """Test failures before platforms are forwarded."""
 
 from datetime import timedelta
+import logging
 from unittest.mock import AsyncMock
 
 from aiokoito import KoitoAuthenticationError, KoitoConnectionError, KoitoResponseError
@@ -10,6 +11,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import update_coordinator
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 
@@ -71,6 +73,11 @@ async def test_setup_authentication_failure(
             "Koito request failed (HTTP 429)",
             120,
         ),
+        (
+            KoitoConnectionError("Koito request failed (HTTP 503)", status=503),
+            "Koito request failed (HTTP 503)",
+            None,
+        ),
     ],
 )
 async def test_refresh_failure_preserves_client_context(
@@ -98,13 +105,30 @@ async def test_refresh_failure_preserves_client_context(
     assert error.__cause__ is failure
     assert error.retry_after == retry_after
     assert hass.states.get("sensor.koito_plays").state == "unavailable"
+    if (
+        isinstance(failure, KoitoConnectionError)
+        and failure.status is None
+        and hasattr(update_coordinator, "UpdateFailedUnreachable")
+    ):
+        log_message = f"Koito is unavailable: {error}"
+        log_level = logging.INFO
+    else:
+        log_message = f"Error fetching Koito data: {error}"
+        log_level = logging.ERROR
+
     freezer.tick(timedelta(seconds=121))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert caplog.messages.count(f"Error fetching Koito data: {error}") == 1
+    assert [
+        record.levelno for record in caplog.records if record.getMessage() == log_message
+    ] == [log_level]
     mock_client.async_fetch_data.side_effect = None
     freezer.tick(timedelta(seconds=121))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.koito_plays").state == "42"
-    assert caplog.messages.count("Fetching Koito data recovered") == 1
+    assert [
+        record.levelno
+        for record in caplog.records
+        if record.getMessage() == "Fetching Koito data recovered"
+    ] == [logging.INFO]
