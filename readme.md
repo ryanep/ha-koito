@@ -1,6 +1,10 @@
 # Koito for Home Assistant
 
-![Koito](custom_components/koito/brand/logo.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/koito/brand/dark_logo.png">
+  <source media="(prefers-color-scheme: light)" srcset="custom_components/koito/brand/logo.png">
+  <img alt="Koito" src="custom_components/koito/brand/logo.png">
+</picture>
 
 Connect your self-hosted [Koito](https://github.com/gabehf/Koito) server to Home Assistant to monitor listening statistics, top artists, albums and tracks, and what is currently playing.
 
