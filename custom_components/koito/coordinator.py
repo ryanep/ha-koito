@@ -16,7 +16,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import update_coordinator
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import UPDATE_INTERVAL
+from .const import DOMAIN, UPDATE_INTERVAL
 from .models import KoitoData, project_data
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,13 +53,23 @@ class KoitoCoordinator(DataUpdateCoordinator[KoitoData]):
         try:
             raw = await self.api.async_fetch_data(period="all_time")
         except KoitoAuthenticationError as err:
-            raise ConfigEntryAuthFailed("Koito rejected the API key") from err
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN,
+                translation_key="invalid_auth",
+            ) from err
         except KoitoConnectionError as err:
             error_type = _UNREACHABLE_ERROR if err.status is None else UpdateFailed
             raise error_type(
-                f"Unable to refresh Koito data: {err}", retry_after=err.retry_after
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(err)},
+                retry_after=err.retry_after,
             ) from err
         except KoitoResponseError as err:
-            raise UpdateFailed(f"Unable to refresh Koito data: {err}") from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
 
         return project_data(raw, self.api.base_url)

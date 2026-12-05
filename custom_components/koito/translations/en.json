@@ -55,5 +55,13 @@
       "unique_artists": { "name": "Unique artists" },
       "unique_tracks": { "name": "Unique tracks" }
     }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Koito rejected the API key"
+    },
+    "update_failed": {
+      "message": "Unable to refresh Koito data: {error}"
+    }
   }
 }

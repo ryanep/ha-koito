@@ -12,6 +12,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import update_coordinator
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 
@@ -51,6 +52,12 @@ async def test_setup_authentication_failure(
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
     assert hass.states.get("sensor.koito_plays") is None
     assert hass.config_entries.flow.async_progress()[0]["context"]["source"] == "reauth"
+    assert mock_config_entry.error_reason_translation_domain == "koito"
+    assert mock_config_entry.error_reason_translation_key == "invalid_auth"
+    translations = await async_get_translations(hass, "en", "exceptions", {"koito"})
+    assert translations["component.koito.exceptions.invalid_auth.message"] == (
+        "Koito rejected the API key"
+    )
 
 
 @pytest.mark.parametrize(
@@ -101,6 +108,13 @@ async def test_refresh_failure_preserves_client_context(
     await hass.async_block_till_done()
     error = coordinator.last_exception
     assert isinstance(error, UpdateFailed)
+    assert error.translation_domain == "koito"
+    assert error.translation_key == "update_failed"
+    assert error.translation_placeholders == {"error": message}
+    translations = await async_get_translations(hass, "en", "exceptions", {"koito"})
+    assert translations["component.koito.exceptions.update_failed.message"].format(
+        **error.translation_placeholders
+    ) == f"Unable to refresh Koito data: {message}"
     assert str(error) == f"Unable to refresh Koito data: {message}"
     assert error.__cause__ is failure
     assert error.retry_after == retry_after
