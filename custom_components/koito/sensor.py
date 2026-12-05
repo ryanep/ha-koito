@@ -4,7 +4,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, override
 
-from homeassistant.components.sensor import SensorEntity, SensorEntityDescription
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+)
 from homeassistant.const import MAX_LENGTH_STATE_STATE, UnitOfTime
 
 from .entity import KoitoEntity
@@ -58,6 +62,7 @@ SENSORS = (
     KoitoSensorDescription(
         key="minutes_listened",
         translation_key="minutes_listened",
+        device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MINUTES,
         value_fn=lambda data: data.summary.minutes_listened,
     ),

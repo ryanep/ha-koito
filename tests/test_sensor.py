@@ -44,6 +44,11 @@ async def test_entities(
     )
     assert len(entities) == 9
     assert {entity.domain for entity in entities} == {platform.value}
+    duration = hass.states.get("sensor.koito_minutes_listened")
+    assert duration is not None
+    assert duration.attributes["device_class"] == "duration"
+    assert duration.attributes["unit_of_measurement"] == "min"
+    assert duration.state == "120"
     await snapshot_platform(hass, entity_registry, snapshot, mock_config_entry.entry_id)
 
 
