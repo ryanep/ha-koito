@@ -1,0 +1,13 @@
+{
+  "domain": "koito",
+  "name": "Koito",
+  "categories": ["media_entertainment.music_radio_services"],
+  "codeowners": ["@ryanep"],
+  "config_flow": true,
+  "documentation": "https://github.com/ryanep/ha-koito#readme",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/ryanep/ha-koito/issues",
+  "requirements": ["aiokoito==0.1.0"],
+  "version": "0.1.0"
+}
