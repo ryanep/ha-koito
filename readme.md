@@ -34,6 +34,8 @@ Your server must expose Koito's web API and be reachable from Home Assistant.
 
 The integration only makes read requests, but the API key can also allow writes to your server. Keep it private.
 
+The API key is validated during configuration and reauthentication, including on servers where listening statistics are public.
+
 ## Sensors
 
 - Plays, minutes listened, unique tracks, unique albums, and unique artists.

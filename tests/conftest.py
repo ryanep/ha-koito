@@ -64,6 +64,7 @@ def mock_client() -> Generator[AsyncMock]:
         patch("custom_components.koito.config_flow.KoitoApi", new=client),
     ):
         client.return_value.async_get_summary.return_value = SUMMARY
+        client.return_value.async_validate_api_key.return_value = None
         client.return_value.base_url = "https://koito.example"
         client.return_value.async_fetch_data.return_value = DATA
         yield client.return_value

@@ -148,9 +148,11 @@ def _normalize_url(value: str) -> str | None:
 async def _async_validate_connection(
     base_url: str, api_key: str, session: ClientSession
 ) -> str | None:
-    """Validate credentials with the lightweight summary endpoint."""
+    """Validate the API key and verify the statistics API is reachable."""
     try:
-        await KoitoApi(base_url, api_key, session).async_get_summary()
+        api = KoitoApi(base_url, api_key, session)
+        await api.async_validate_api_key()
+        await api.async_get_summary()
     except KoitoAuthenticationError:
         return "invalid_auth"
     except KoitoConnectionError, KoitoResponseError:

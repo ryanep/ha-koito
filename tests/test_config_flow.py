@@ -122,6 +122,53 @@ async def test_duplicate(
     assert result["reason"] == "already_configured"
 
 
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_reject_invalid_key_with_public_summary(
+    hass: HomeAssistant, mock_client: AsyncMock
+) -> None:
+    """Do not accept a key just because listening statistics are accessible."""
+    mock_client.async_validate_api_key.side_effect = KoitoAuthenticationError()
+    form = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(form["flow_id"], INPUT)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert not hass.config_entries.async_entries(DOMAIN)
+    mock_client.async_validate_api_key.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {**INPUT, "api_key": "new-key"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["api_key"] == "new-key"
+
+
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_reauth_reject_invalid_key_with_public_summary(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Keep the old credentials until the replacement key is validated."""
+    mock_config_entry.add_to_hass(hass)
+    mock_client.async_validate_api_key.side_effect = KoitoAuthenticationError()
+    form = await mock_config_entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"api_key": "invalid-key"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert mock_config_entry.data["api_key"] == "old-key"
+    mock_client.async_validate_api_key.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"api_key": "new-key"}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert mock_config_entry.data["api_key"] == "new-key"
+
+
 @pytest.mark.parametrize(
     ("failure", "error"),
     [
