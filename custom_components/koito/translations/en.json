@@ -19,6 +19,17 @@
         },
         "description": "The API key for {url} was rejected. Enter a replacement key to reconnect."
       },
+      "reconfigure": {
+        "data": {
+          "api_key": "API key",
+          "url": "Koito URL"
+        },
+        "data_description": {
+          "api_key": "Leave blank to keep the existing API key, or enter a replacement key.",
+          "url": "The new base URL of the same Koito server, including its port if needed."
+        },
+        "description": "Update the connection to your existing Koito server without removing its entities."
+      },
       "user": {
         "data": {
           "api_key": "API key",

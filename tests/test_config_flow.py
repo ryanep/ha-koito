@@ -16,6 +16,7 @@ from custom_components.koito.const import DOMAIN
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
 
 INPUT = {"url": "https://koito.example", "api_key": "key"}
@@ -241,3 +242,152 @@ async def test_concurrent_duplicate(
         FlowResultType.ABORT,
     }
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+async def test_reconfigure_preserves_entities(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    device_registry: dr.DeviceRegistry,
+) -> None:
+    """Move an existing server without replacing its device or entities."""
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    before = er.async_entries_for_config_entry(
+        entity_registry, mock_config_entry.entry_id
+    )
+    identities = {entry.entity_id: entry.id for entry in before}
+    assert before[0].device_id is not None
+    device = device_registry.async_get(before[0].device_id)
+    assert device is not None
+    form = await mock_config_entry.start_reconfigure_flow(hass)
+    assert form["type"] is FlowResultType.FORM
+    assert form["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"url": "https://NEW.example:443/"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert mock_config_entry.data == {
+        "url": "https://new.example",
+        "api_key": "old-key",
+    }
+    assert mock_config_entry.title == "Koito"
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+    after = er.async_entries_for_config_entry(
+        entity_registry, mock_config_entry.entry_id
+    )
+    assert {entry.entity_id: entry.id for entry in after} == identities
+    updated_device = device_registry.async_get(device.id)
+    assert updated_device is not None
+    assert updated_device.configuration_url == "https://new.example"
+    assert hass.states.get("sensor.koito_plays").state == "42"
+
+
+@pytest.mark.parametrize(
+    ("failure", "error"),
+    [
+        (KoitoAuthenticationError(), "invalid_auth"),
+        (KoitoConnectionError(), "cannot_connect"),
+        (KoitoResponseError(), "cannot_connect"),
+        (RuntimeError("Unexpected validation failure"), "unknown"),
+    ],
+)
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_reconfigure_recovers_from_errors(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    failure: Exception,
+    error: str,
+) -> None:
+    """Validate URL and credentials before changing a configuration."""
+    mock_config_entry.add_to_hass(hass)
+    form = await mock_config_entry.start_reconfigure_flow(hass)
+    invalid = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"url": "invalid", "api_key": "new-key"}
+    )
+    assert invalid["errors"] == {"base": "invalid_url"}
+    mock_client.async_validate_api_key.side_effect = failure
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"url": "https://new.example", "api_key": "new-key"}
+    )
+    assert result["errors"] == {"base": error}
+    assert mock_config_entry.data == {
+        "url": "https://koito.example",
+        "api_key": "old-key",
+    }
+    mock_client.async_validate_api_key.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"url": "https://new.example", "api_key": "new-key"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert mock_config_entry.data == {
+        "url": "https://new.example",
+        "api_key": "new-key",
+    }
+
+
+@pytest.mark.usefixtures("mock_setup_entry", "mock_client")
+async def test_reconfigure_duplicate(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Do not allow a second entry for another configured server."""
+    mock_config_entry.add_to_hass(hass)
+    MockConfigEntry(
+        domain=DOMAIN, data={"url": "https://other.example", "api_key": "other"}
+    ).add_to_hass(hass)
+    form = await mock_config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"url": "https://OTHER.example:443/"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert mock_config_entry.data["url"] == "https://koito.example"
+
+
+@pytest.mark.usefixtures("mock_setup_entry", "mock_client")
+async def test_reconfigure_same_url(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Allow a credential change without rejecting the entry itself."""
+    mock_config_entry.add_to_hass(hass)
+    form = await mock_config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"url": "https://koito.example", "api_key": "new-key"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert mock_config_entry.data["api_key"] == "new-key"
+
+
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_reconfigure_concurrent_duplicate(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Recheck the destination after asynchronous validation."""
+    mock_config_entry.add_to_hass(hass)
+    summary = mock_client.async_get_summary.return_value
+
+    async def validate() -> Summary:
+        MockConfigEntry(
+            domain=DOMAIN, data={"url": "https://new.example", "api_key": "other"}
+        ).add_to_hass(hass)
+        return summary
+
+    mock_client.async_get_summary.side_effect = validate
+    form = await mock_config_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        form["flow_id"], {"url": "https://new.example"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert mock_config_entry.data["url"] == "https://koito.example"

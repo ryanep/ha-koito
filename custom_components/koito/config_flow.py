@@ -78,6 +78,47 @@ class KoitoConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             description_placeholders={"url_example": "https://koito.example:8484"},
         )
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the server address or credentials without replacing the entry."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            normalized_url = _normalize_url(user_input[CONF_URL])
+            api_key = user_input.get(CONF_API_KEY, "").strip() or entry.data[CONF_API_KEY]
+            if normalized_url is None:
+                errors["base"] = "invalid_url"
+            else:
+                self._async_abort_entries_match({CONF_URL: normalized_url})
+                error = await _async_validate_connection(
+                    normalized_url, api_key, async_get_clientsession(self.hass)
+                )
+                if error:
+                    errors["base"] = error
+                else:
+                    self._async_abort_entries_match({CONF_URL: normalized_url})
+                    return self.async_update_reload_and_abort(
+                        entry,
+                        data_updates={CONF_URL: normalized_url, CONF_API_KEY: api_key},
+                    )
+
+        schema = probatio.Schema(
+            {
+                probatio.Required(CONF_URL): str,
+                probatio.Optional(CONF_API_KEY): TextSelector(
+                    TextSelectorConfig(type=TextSelectorType.PASSWORD)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {CONF_URL: (user_input or entry.data)[CONF_URL]}
+            ),
+            errors=errors,
+        )
+
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]
     ) -> ConfigFlowResult:
