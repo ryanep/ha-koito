@@ -14,7 +14,9 @@ Requires Home Assistant 2026.11.0 or newer.
 
 ### Marketplace
 
-Open **Settings → Marketplace**, choose **Add from link**, and enter `https://github.com/ryanep/ha-koito`. Install Koito.
+Open **Settings → Marketplace**, search for **Koito**, and install it.
+
+If Koito doesn't appear in the search results, choose **Add from link**, enter `https://github.com/ryanep/ha-koito`, and install Koito.
 
 ### Manual installation
 
